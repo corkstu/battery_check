@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Watch battery tracker</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Mono:wght@400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #F0F2F5;
+    --surface: #E8EAED;
+    --surface2: #DCDFE3;
+    --ink: #1A1C1E;
+    --ink2: #5A5E65;
+    --ink3: #9297A0;
+    --accent: #1A5C9E;
+    --accent-light: #2E7FD4;
+    --green: #1D7A4A;
+    --green-bg: #E3F4EC;
+    --amber: #8B5E0A;
+    --amber-bg: #FDF3DC;
+    --red: #A32D2D;
+    --red-bg: #FCEAEA;
+    --border: rgba(26,28,30,0.1);
+    --error: #A32D2D;
+  }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 4rem;
+  }
+
+  header { text-align: center; margin-bottom: 2.5rem; }
+
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 2.2rem;
+    font-weight: 400;
+    color: var(--ink);
+    margin-bottom: 0.25rem;
+  }
+
+  .subtitle {
+    font-size: 0.72rem;
+    color: var(--ink3);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* ── Setup ── */
+  #setup-screen { width: 100%; max-width: 420px; }
+
+  .setup-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.75rem;
+  }
+
+  .setup-card h2 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.3rem;
+    font-weight: 400;
+    margin-bottom: 0.5rem;
+  }
+
+  .setup-card p { font-size: 0.78rem; color: var(--ink2); line-height: 1.6; margin-bottom: 1.25rem; }
+
+  .field-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink3);
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+
+  .field-input {
+    width: 100%;
+    padding: 0.65rem 0.85rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--ink);
+    margin-bottom: 1rem;
+    outline: none;
+  }
+
+  .field-input:focus { border-color: var(--accent); }
+
+  .setup-btn {
+    width: 100%;
+    padding: 0.75rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .setup-btn:hover { background: var(--accent-light); }
+  .setup-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .error-msg { font-size: 0.75rem; color: var(--error); margin-top: 0.75rem; display: none; }
+
+  /* ── App ── */
+  #app-screen { display: none; width: 100%; max-width: 420px; }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+  }
+
+  .stat { background: var(--surface); padding: 1rem; text-align: center; }
+
+  .stat-val {
+    font-family: 'DM Serif Display', serif;
+    font-size: 2rem;
+    color: var(--ink);
+    line-height: 1;
+    margin-bottom: 0.3rem;
+  }
+
+  .stat-label { font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink3); }
+
+  /* battery bar */
+  .battery-bar-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .bar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 0.75rem;
+  }
+
+  .bar-label { font-size: 0.65rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink3); }
+  .bar-pct { font-family: 'DM Serif Display', serif; font-size: 1.6rem; color: var(--ink); }
+
+  .bar-track {
+    height: 12px;
+    background: var(--surface2);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 0.4s ease, background 0.4s ease;
+  }
+
+  .bar-since { font-size: 0.7rem; color: var(--ink3); margin-top: 0.6rem; }
+
+  /* action buttons */
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 1.5rem; }
+
+  .act-btn {
+    padding: 0.85rem 0.5rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.12s, transform 0.1s;
+    text-align: center;
+  }
+
+  .act-btn:active { transform: scale(0.97); }
+
+  .act-btn.charge {
+    background: var(--green-bg);
+    color: var(--green);
+    border-color: rgba(29,122,74,0.2);
+    font-weight: 500;
+  }
+
+  .act-btn.charge:hover { background: #d0eddf; }
+
+  .act-btn.log {
+    background: var(--surface);
+    color: var(--ink2);
+  }
+
+  .act-btn.log:hover { background: var(--surface2); }
+
+  /* manual log input */
+  .log-input-row {
+    display: none;
+    gap: 8px;
+    margin-bottom: 1.5rem;
+    align-items: center;
+  }
+
+  .log-input-row.visible { display: flex; }
+
+  .pct-input {
+    flex: 1;
+    padding: 0.65rem 0.85rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--ink);
+    outline: none;
+  }
+
+  .pct-input:focus { border-color: var(--accent); }
+
+  .pct-submit {
+    padding: 0.65rem 1rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .pct-cancel {
+    padding: 0.65rem 0.75rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    background: var(--surface);
+    color: var(--ink2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  /* chart */
+  .chart-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .chart-title { font-size: 0.65rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink3); margin-bottom: 1rem; }
+
+  canvas { width: 100% !important; }
+
+  /* log */
+  .section-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink3);
+    margin-bottom: 0.6rem;
+    padding-left: 2px;
+  }
+
+  .log-list {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface);
+    margin-bottom: 1.5rem;
+  }
+
+  .log-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.78rem;
+  }
+
+  .log-item:last-child { border-bottom: none; }
+
+  .log-badge {
+    font-size: 0.65rem;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-weight: 500;
+    margin-right: 8px;
+  }
+
+  .badge-charge { background: var(--green-bg); color: var(--green); }
+  .badge-reading { background: var(--amber-bg); color: var(--amber); }
+
+  .log-right { text-align: right; }
+  .log-pct { font-family: 'DM Serif Display', serif; font-size: 1.1rem; }
+  .log-time { font-size: 0.68rem; color: var(--ink3); }
+
+  .empty { padding: 2rem; text-align: center; color: var(--ink3); font-size: 0.8rem; }
+
+  .sync-status { font-size: 0.68rem; color: var(--ink3); text-align: center; min-height: 1rem; margin-bottom: 1rem; }
+  .sync-status.syncing { color: var(--accent); }
+  .sync-status.error { color: var(--error); }
+
+  .bottom-btns { display: flex; justify-content: space-between; }
+  .text-btn { font-size: 0.68rem; color: var(--ink3); background: none; border: none; cursor: pointer; text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Battery tracker</h1>
+  <p class="subtitle">Watch charge log</p>
+</header>
+
+<!-- Setup -->
+<div id="setup-screen">
+  <div class="setup-card">
+    <h2>First-time setup</h2>
+    <p>Enter your GitHub credentials. Stored only in this browser, never sent anywhere except GitHub's API.</p>
+    <label class="field-label">Personal access token (gist scope)</label>
+    <input class="field-input" type="password" id="token-input" placeholder="ghp_..." autocomplete="off" />
+    <label class="field-label">Gist ID</label>
+    <input class="field-input" type="text" id="gist-input" placeholder="c7c2c520..." autocomplete="off" />
+    <button class="setup-btn" id="setup-btn" onclick="saveSetup()">Save and connect</button>
+    <p class="error-msg" id="setup-error"></p>
+  </div>
+</div>
+
+<!-- App -->
+<div id="app-screen">
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-val" id="stat-current">—</div>
+      <div class="stat-label">Current %</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="stat-since">—</div>
+      <div class="stat-label">Hrs on charge</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="stat-cycles">0</div>
+      <div class="stat-label">Charges</div>
+    </div>
+  </div>
+
+  <div class="battery-bar-wrap">
+    <div class="bar-header">
+      <span class="bar-label">Last known level</span>
+      <span class="bar-pct" id="bar-pct-label">—</span>
+    </div>
+    <div class="bar-track">
+      <div class="bar-fill" id="bar-fill" style="width:0%;background:#1D7A4A;"></div>
+    </div>
+    <div class="bar-since" id="bar-since-text"></div>
+  </div>
+
+  <div class="actions">
+    <button class="act-btn charge" onclick="logCharge()">Charged to 100%</button>
+    <button class="act-btn log" onclick="showLogInput()">Log current %</button>
+  </div>
+
+  <div class="log-input-row" id="log-input-row">
+    <input class="pct-input" type="number" id="pct-input" min="0" max="100" placeholder="e.g. 74" />
+    <button class="pct-cancel" onclick="hideLogInput()">Cancel</button>
+    <button class="pct-submit" onclick="submitPct()">Log</button>
+  </div>
+
+  <div class="sync-status" id="sync-status"></div>
+
+  <div class="chart-wrap">
+    <div class="chart-title">Battery level over time</div>
+    <canvas id="chart" height="160"></canvas>
+  </div>
+
+  <p class="section-label">History</p>
+  <div class="log-list" id="log-list"></div>
+
+  <div class="bottom-btns">
+    <button class="text-btn" onclick="undoLast()">Undo last entry</button>
+    <button class="text-btn" onclick="resetSetup()">Reset credentials</button>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  const STORAGE_KEY = 'battery_tracker_creds';
+  const GIST_FILE   = 'battery.json';
+
+  let token = '', gistId = '', entries = [], syncing = false, chart = null;
+
+  function todayStr() { return new Date().toDateString(); }
+
+  function fmtTime(ts) {
+    const d = new Date(ts);
+    return d.toLocaleDateString([], {day:'numeric', month:'short'}) + ' ' +
+           d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  }
+
+  function hoursSince(ts) {
+    return ((Date.now() - ts) / 3600000).toFixed(1);
+  }
+
+  function barColor(pct) {
+    if (pct > 50) return '#1D7A4A';
+    if (pct > 20) return '#B87A10';
+    return '#A32D2D';
+  }
+
+  function lastCharge() {
+    return [...entries].reverse().find(e => e.type === 'charge');
+  }
+
+  function lastReading() {
+    return [...entries].reverse().find(e => e.pct !== undefined);
+  }
+
+  function render() {
+    const charge = lastCharge();
+    const reading = lastReading();
+    const cycles = entries.filter(e => e.type === 'charge').length;
+
+    document.getElementById('stat-cycles').textContent = cycles;
+
+    if (charge) {
+      const hrs = hoursSince(charge.ts);
+      document.getElementById('stat-since').textContent = hrs;
+    } else {
+      document.getElementById('stat-since').textContent = '—';
+    }
+
+    if (reading) {
+      const pct = reading.pct;
+      document.getElementById('stat-current').textContent = pct + '%';
+      document.getElementById('bar-pct-label').textContent = pct + '%';
+      document.getElementById('bar-fill').style.width = pct + '%';
+      document.getElementById('bar-fill').style.background = barColor(pct);
+      document.getElementById('bar-since-text').textContent =
+        'Logged ' + fmtTime(reading.ts) + (reading.type === 'charge' ? ' — charged to 100%' : '');
+    } else {
+      document.getElementById('stat-current').textContent = '—';
+      document.getElementById('bar-pct-label').textContent = '—';
+      document.getElementById('bar-fill').style.width = '0%';
+      document.getElementById('bar-since-text').textContent = 'No readings yet';
+    }
+
+    renderLog();
+    renderChart();
+  }
+
+  function renderLog() {
+    const el = document.getElementById('log-list');
+    if (!entries.length) { el.innerHTML = '<div class="empty">No entries yet.</div>'; return; }
+    el.innerHTML = [...entries].reverse().map(e => {
+      const isCharge = e.type === 'charge';
+      const badge = isCharge
+        ? '<span class="log-badge badge-charge">Charged</span>'
+        : '<span class="log-badge badge-reading">Reading</span>';
+      const pctDisplay = e.pct !== undefined ? `<div class="log-pct">${e.pct}%</div>` : '';
+      return `<div class="log-item">
+        <span>${badge}</span>
+        <div class="log-right">${pctDisplay}<div class="log-time">${fmtTime(e.ts)}</div></div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderChart() {
+    const ctx = document.getElementById('chart').getContext('2d');
+    if (!entries.length) {
+      if (chart) { chart.destroy(); chart = null; }
+      return;
+    }
+
+    const points = entries
+      .filter(e => e.pct !== undefined)
+      .map(e => ({ x: new Date(e.ts), y: e.pct, type: e.type }));
+
+    if (points.length < 1) return;
+
+    const chargeLines = entries
+      .filter(e => e.type === 'charge')
+      .map(e => new Date(e.ts).getTime());
+
+    if (chart) chart.destroy();
+
+    chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        datasets: [{
+          data: points,
+          borderColor: '#1A5C9E',
+          backgroundColor: 'rgba(26,92,158,0.08)',
+          pointBackgroundColor: points.map(p => p.type === 'charge' ? '#1D7A4A' : '#1A5C9E'),
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          fill: true,
+          tension: 0.3,
+          parsing: { xAxisKey: 'x', yAxisKey: 'y' }
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => ctx.raw.y + '%',
+              title: ctx => fmtTime(ctx[0].raw.x.getTime())
+            }
+          }
+        },
+        scales: {
+          x: {
+            type: 'time',
+            time: { unit: 'day', displayFormats: { day: 'd MMM' } },
+            grid: { color: 'rgba(0,0,0,0.05)' },
+            ticks: { font: { family: 'DM Mono', size: 10 }, color: '#9297A0' }
+          },
+          y: {
+            min: 0, max: 100,
+            grid: { color: 'rgba(0,0,0,0.05)' },
+            ticks: {
+              font: { family: 'DM Mono', size: 10 },
+              color: '#9297A0',
+              callback: v => v + '%'
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function setStatus(msg, cls) {
+    const el = document.getElementById('sync-status');
+    el.textContent = msg;
+    el.className = 'sync-status' + (cls ? ' ' + cls : '');
+  }
+
+  async function fetchGist() {
+    const res = await fetch(`https://api.github.com/gists/${gistId}`, {
+      headers: { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json' }
+    });
+    if (!res.ok) throw new Error('Fetch failed ' + res.status);
+    const data = await res.json();
+    const file = data.files[GIST_FILE];
+    return file ? JSON.parse(file.content || '[]') : [];
+  }
+
+  async function pushGist() {
+    const res = await fetch(`https://api.github.com/gists/${gistId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(entries) } } })
+    });
+    if (!res.ok) throw new Error('Push failed ' + res.status);
+  }
+
+  async function sync() {
+    syncing = true;
+    setStatus('Saving...', 'syncing');
+    try { await pushGist(); setStatus('Saved ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})); }
+    catch(e) { setStatus('Save failed — check connection', 'error'); }
+    syncing = false;
+  }
+
+  async function logCharge() {
+    if (syncing) return;
+    entries.push({ type: 'charge', pct: 100, ts: Date.now() });
+    render(); await sync();
+  }
+
+  function showLogInput() {
+    document.getElementById('log-input-row').classList.add('visible');
+    document.getElementById('pct-input').focus();
+  }
+
+  function hideLogInput() {
+    document.getElementById('log-input-row').classList.remove('visible');
+    document.getElementById('pct-input').value = '';
+  }
+
+  async function submitPct() {
+    const val = parseInt(document.getElementById('pct-input').value);
+    if (isNaN(val) || val < 0 || val > 100) return;
+    hideLogInput();
+    entries.push({ type: 'reading', pct: val, ts: Date.now() });
+    render(); await sync();
+  }
+
+  async function undoLast() {
+    if (!entries.length || syncing) return;
+    entries.pop(); render(); await sync();
+  }
+
+  async function loadAndShow() {
+    document.getElementById('setup-screen').style.display = 'none';
+    document.getElementById('app-screen').style.display = 'block';
+    setStatus('Loading...', 'syncing');
+    try { entries = await fetchGist(); setStatus(''); }
+    catch(e) { setStatus('Could not load — check credentials', 'error'); }
+    render();
+  }
+
+  async function saveSetup() {
+    const t = document.getElementById('token-input').value.trim();
+    const g = document.getElementById('gist-input').value.trim();
+    const errEl = document.getElementById('setup-error');
+    const btn = document.getElementById('setup-btn');
+    if (!t || !g) { errEl.textContent = 'Both fields are required.'; errEl.style.display = 'block'; return; }
+    btn.disabled = true; btn.textContent = 'Connecting...'; errEl.style.display = 'none';
+    token = t; gistId = g;
+    try {
+      entries = await fetchGist();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ token, gistId }));
+      await loadAndShow();
+    } catch(e) {
+      errEl.textContent = 'Could not connect — double-check your token and gist ID.';
+      errEl.style.display = 'block';
+      btn.disabled = false; btn.textContent = 'Save and connect';
+    }
+  }
+
+  function resetSetup() {
+    if (confirm('Remove saved credentials?')) { localStorage.removeItem(STORAGE_KEY); location.reload(); }
+  }
+
+  (async function init() {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try { const c = JSON.parse(saved); token = c.token; gistId = c.gistId; await loadAndShow(); }
+      catch(e) { localStorage.removeItem(STORAGE_KEY); }
+    }
+  })();
+
+  document.getElementById('pct-input').addEventListener('keydown', e => { if (e.key === 'Enter') submitPct(); });
+</script>
+</body>
+</html>
