@@ -404,6 +404,7 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
 <script>
   const STORAGE_KEY = 'battery_tracker_creds';
   const GIST_FILE   = 'battery.json';
@@ -557,11 +558,16 @@
     el.className = 'sync-status' + (cls ? ' ' + cls : '');
   }
 
+  function authHeaders(extra) {
+    return Object.assign({ Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, extra);
+  }
+
   async function fetchGist() {
-    const res = await fetch(`https://api.github.com/gists/${gistId}`, {
-      headers: { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json' }
-    });
-    if (!res.ok) throw new Error('Fetch failed ' + res.status);
+    const res = await fetch(`https://api.github.com/gists/${gistId}`, { headers: authHeaders() });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(`Fetch failed ${res.status}: ${body.message || ''}`);
+    }
     const data = await res.json();
     const file = data.files[GIST_FILE];
     return file ? JSON.parse(file.content || '[]') : [];
@@ -570,17 +576,25 @@
   async function pushGist() {
     const res = await fetch(`https://api.github.com/gists/${gistId}`, {
       method: 'PATCH',
-      headers: { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json', 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(entries) } } })
     });
-    if (!res.ok) throw new Error('Push failed ' + res.status);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(`Push failed ${res.status}: ${body.message || ''}`);
+    }
   }
 
   async function sync() {
     syncing = true;
     setStatus('Saving...', 'syncing');
-    try { await pushGist(); setStatus('Saved ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})); }
-    catch(e) { setStatus('Save failed — check connection', 'error'); }
+    try {
+      await pushGist();
+      setStatus('Saved ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}));
+    } catch(e) {
+      console.error('Sync error:', e);
+      setStatus('Save failed: ' + e.message, 'error');
+    }
     syncing = false;
   }
 
@@ -618,7 +632,7 @@
     document.getElementById('app-screen').style.display = 'block';
     setStatus('Loading...', 'syncing');
     try { entries = await fetchGist(); setStatus(''); }
-    catch(e) { setStatus('Could not load — check credentials', 'error'); }
+    catch(e) { console.error('Load error:', e); setStatus('Load failed: ' + e.message, 'error'); }
     render();
   }
 
